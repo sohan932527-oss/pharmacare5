@@ -1,0 +1,696 @@
+// Mobile / Browser Offline Storage Adapter (Replaces Electron main.js + preload.js)
+(function () {
+  const DB_KEY = 'pharmacare_mobile_db_v1';
+  const DB_COLLECTIONS = [
+    'medicines', 'sales', 'customers', 'suppliers', 'purchases',
+    'expenses', 'incomes', 'dueHistory', 'supplierPayments',
+    'salesReturns', 'purchaseReturns', 'transfers', 'ownerLedger'
+  ];
+  const ALL_PERMS = [
+    'dashboard', 'profit_view', 'cash_view',
+    'sales', 'sr', 'purchase', 'pr', 'receipt', 'payment',
+    'stock', 'clients', 'suppliers',
+    'cl', 'sl', 'al', 'pl', 'dc',
+    'shop_settings', 'backup', 'renew'
+  ];
+  const DEFAULT_SALESMAN_PERMS = [
+    'dashboard', 'sales', 'sr', 'purchase', 'pr', 'receipt',
+    'stock', 'clients', 'suppliers', 'cl', 'sl', 'renew'
+  ];
+
+  const combineDate = d => (!d ? new Date().toISOString() : d.includes('T') ? d : `${d}T${new Date().toISOString().split('T')[1]}`);
+
+  async function hashPass(p) {
+    const str = 'pharmacare:' + String(p);
+    try {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch {}
+    return 'plain:' + String(p);
+  }
+
+  async function checkPass(u, inputPass) {
+    const h = await hashPass(inputPass);
+    if (u.passHash && u.passHash === h) return true;
+    if (u.passPlain && u.passPlain === String(inputPass)) return true;
+    if (u.username === 'admin' && String(inputPass) === '1234' && u.passHash === '83ba23980581920840bd7ce2f73554c1e387273a341747d276d20f86c08cd829') return true;
+    return false;
+  }
+
+  function resolvePerms(u) {
+    if (!u) return [];
+    if (u.id === 1) return [...ALL_PERMS];
+    if (Array.isArray(u.permissions)) return u.permissions;
+    return u.role === 'Admin' ? [...ALL_PERMS] : [...DEFAULT_SALESMAN_PERMS];
+  }
+
+  function nextCode(prefix, list, field = 'code', start = 1001) {
+    let max = start - 1;
+    (list || []).forEach(x => {
+      const v = String(x[field] || '');
+      if (v.startsWith(prefix + '-')) {
+        const n = parseInt(v.slice(prefix.length + 1), 10);
+        if (!isNaN(n) && n > max) max = n;
+      }
+    });
+    return `${prefix}-${max + 1}`;
+  }
+
+  function seedCatalog(db) {
+    const catalog = window.BD_MEDICINES || [];
+    if (!Array.isArray(catalog) || !catalog.length) return { added: 0 };
+    if (!Array.isArray(db.medicines)) db.medicines = [];
+    const existingKeys = new Set(
+      db.medicines.map(m => `${String(m.name || '').trim().toLowerCase()}||${String(m.brand || '').trim().toLowerCase()}`)
+    );
+    let maxMedNum = 1000, maxId = Date.now();
+    db.medicines.forEach(m => {
+      const code = String(m.code || '');
+      if (code.startsWith('MED-')) {
+        const n = parseInt(code.slice(4), 10);
+        if (!isNaN(n) && n > maxMedNum) maxMedNum = n;
+      }
+      if (typeof m.id === 'number' && m.id >= maxId) maxId = m.id + 1;
+    });
+    let added = 0;
+    for (const item of catalog) {
+      const k = `${String(item.name || '').trim().toLowerCase()}||${String(item.brand || '').trim().toLowerCase()}`;
+      if (existingKeys.has(k)) continue;
+      existingKeys.add(k);
+      maxMedNum += 1;
+      maxId += 1;
+      const code = `MED-${maxMedNum}`;
+      db.medicines.push({
+        id: maxId, code, barcode: '890' + maxMedNum,
+        name: item.name, brand: item.brand || '', generic: item.generic || '',
+        batch: `BAT-${maxMedNum}`, expiry: '2028-12-31',
+        buyPrice: Number(item.buyPrice) || 0, sellPrice: Number(item.sellPrice) || 0,
+        pcsPerBox: Number(item.pcsPerBox) || 10, stockPcs: 0, isCatalog: true
+      });
+      added += 1;
+    }
+    return { added };
+  }
+
+  function seedDemoData(db) {
+    const nowIso = new Date().toISOString();
+    db.medicines = [
+      { id: 1, code: 'MED-1001', barcode: '8901001', name: 'Napa Extend 665mg Tablet', brand: 'Beximco', generic: 'Paracetamol', batch: 'BAT-1001', expiry: '2027-08-15', buyPrice: 1.5, sellPrice: 2.0, pcsPerBox: 100, stockPcs: 250, isCatalog: false },
+      { id: 2, code: 'MED-1002', barcode: '8901002', name: 'Sergel 20mg Capsule', brand: 'Healthcare', generic: 'Esomeprazole', batch: 'BAT-1002', expiry: '2027-04-20', buyPrice: 5.5, sellPrice: 7.0, pcsPerBox: 100, stockPcs: 400, isCatalog: false },
+      { id: 3, code: 'MED-1003', barcode: '8901003', name: 'Seclo 20mg Capsule', brand: 'Square', generic: 'Omeprazole', batch: 'BAT-1003', expiry: '2027-10-10', buyPrice: 4.8, sellPrice: 6.0, pcsPerBox: 100, stockPcs: 300, isCatalog: false },
+      { id: 4, code: 'MED-1004', barcode: '8901004', name: 'Zimax 500mg Tablet', brand: 'Square', generic: 'Azithromycin', batch: 'BAT-1004', expiry: '2027-06-30', buyPrice: 28.0, sellPrice: 35.0, pcsPerBox: 30, stockPcs: 60, isCatalog: false },
+      { id: 5, code: 'MED-1005', barcode: '8901005', name: 'Monas 10mg Tablet', brand: 'ACME', generic: 'Montelukast', batch: 'BAT-1005', expiry: '2027-09-12', buyPrice: 12.5, sellPrice: 16.0, pcsPerBox: 30, stockPcs: 15, isCatalog: false }
+    ];
+    db.customers = [
+      { id: 101, code: 'C-1001', name: 'Karim Mia', phone: '01711000001', address: 'Mirpur, Dhaka', openingDue: 0, due: 250 },
+      { id: 102, code: 'C-1002', name: 'Rahim Uddin', phone: '01811000002', address: 'Dhanmondi, Dhaka', openingDue: 0, due: 0 }
+    ];
+    db.suppliers = [
+      { id: 201, code: 'S-1001', name: 'Tariqul Islam', company: 'Square Pharmaceuticals', phone: '01911000003', openingDue: 0, due: 1200 }
+    ];
+    db.sales = [
+      {
+        id: 'INV-1001', date: nowIso, customerId: 101, customerCode: 'C-1001', customerName: 'Karim Mia', customerPhone: '01711000001',
+        items: [{ id: 2, name: 'Sergel 20mg Capsule', brand: 'Healthcare', generic: 'Esomeprazole', price: 7, qty: 50 }],
+        discount: 0, total: 350, paid: 100, due: 250, method: 'Cash', totalCost: 275, profit: 75, locked: false
+      }
+    ];
+    db.purchases = [
+      {
+        id: 301, voucherNo: 'PUR-1001', date: nowIso, supplierId: 201, supplierCode: 'S-1001', supplierName: 'Tariqul Islam',
+        items: [{ id: 1, name: 'Napa Extend 665mg Tablet', brand: 'Beximco', generic: 'Paracetamol', price: 1.5, qty: 250, expiry: '2027-08-15' }],
+        discount: 0, total: 1200, totalCost: 1200, qty: 250, paid: 0, due: 1200, account: 'Cash', locked: false
+      }
+    ];
+    db.incomes = [
+      { id: 401, voucherNo: 'INC-1001', title: 'Nebulizer / BP Checkup Fee', amount: 150, account: 'Cash', date: nowIso, locked: false }
+    ];
+    db.expenses = [
+      { id: 501, voucherNo: 'EXP-1001', title: 'Tea & Snacks', amount: 50, account: 'Cash', date: nowIso, locked: false }
+    ];
+    seedCatalog(db);
+  }
+
+  function recalc(db) {
+    let maxCodeNum = 1000, maxBatchNum = 1000;
+    db.medicines.forEach(m => {
+      const c = String(m.code || '');
+      if (c.startsWith('MED-')) { const n = parseInt(c.slice(4), 10); if (!isNaN(n) && n > maxCodeNum) maxCodeNum = n; }
+      const b = String(m.batch || '');
+      if (b.startsWith('BAT-')) { const n = parseInt(b.slice(4), 10); if (!isNaN(n) && n > maxBatchNum) maxBatchNum = n; }
+    });
+    db.medicines.forEach(m => {
+      if (!m.code) { maxCodeNum += 1; m.code = `MED-${maxCodeNum}`; }
+      if (!m.batch) { maxBatchNum += 1; m.batch = `BAT-${maxBatchNum}`; }
+      if (!m.barcode) m.barcode = '890' + m.code.replace('MED-', '');
+      if (typeof m.brand !== 'string') m.brand = '';
+      if (typeof m.generic !== 'string') m.generic = '';
+    });
+    db.customers.forEach(c => {
+      if (!c.code) c.code = nextCode('C', db.customers);
+      const sDue = db.sales.filter(s => s.customerId === c.id || (!s.customerId && s.customerName === c.name)).reduce((a, s) => a + (s.due || 0), 0);
+      const paid = db.dueHistory.filter(h => h.customerId === c.id).reduce((a, h) => a + (h.amount || 0), 0);
+      const ret = db.salesReturns.filter(r => r.customerId === c.id && r.refundMode === 'AdjustDue').reduce((a, r) => a + (r.amount || 0), 0);
+      if (typeof c.openingDue !== 'number') c.openingDue = Math.max(0, (c.due || 0) - sDue + paid + ret);
+      c.due = Math.max(0, c.openingDue + sDue - paid - ret);
+    });
+    db.suppliers.forEach(s => {
+      if (!s.code) s.code = nextCode('S', db.suppliers);
+      const pDue = db.purchases.filter(p => p.supplierId === s.id).reduce((a, p) => a + (p.due || 0), 0);
+      const paid = db.supplierPayments.filter(p => p.supplierId === s.id).reduce((a, p) => a + (p.amount || 0), 0);
+      const ret = db.purchaseReturns.filter(r => r.supplierId === s.id && r.refundMode === 'AdjustDue').reduce((a, r) => a + (r.amount || 0), 0);
+      if (typeof s.openingDue !== 'number') s.openingDue = Math.max(0, (s.due || 0) - pDue + paid + ret);
+      s.due = Math.max(0, s.openingDue + pDue - paid - ret);
+    });
+  }
+
+  function normalizeDB(raw) {
+    const db = raw && typeof raw === 'object' ? raw : {};
+    DB_COLLECTIONS.forEach(k => { if (!Array.isArray(db[k])) db[k] = []; });
+    if (!Array.isArray(db.users) || !db.users.length) {
+      db.users = [{ id: 1, username: 'admin', name: 'Owner', role: 'Admin', passHash: '83ba23980581920840bd7ce2f73554c1e387273a341747d276d20f86c08cd829', passPlain: '1234', permissions: [...ALL_PERMS] }];
+    }
+    if (!db.shopInfo || typeof db.shopInfo !== 'object') {
+      db.shopInfo = { name: 'PharmaCare Pro', address: 'Dhaka, Bangladesh', phone: '01315789192', logo: '', printFormat: 'POS80' };
+    } else {
+      db.shopInfo = {
+        name: String(db.shopInfo.name || ''),
+        address: String(db.shopInfo.address || ''),
+        phone: String(db.shopInfo.phone || ''),
+        logo: String(db.shopInfo.logo || ''),
+        printFormat: String(db.shopInfo.printFormat || 'A4')
+      };
+    }
+    return db;
+  }
+
+  function loadDB() {
+    const rawStr = localStorage.getItem(DB_KEY);
+    if (!rawStr) {
+      const fresh = normalizeDB({});
+      seedDemoData(fresh);
+      recalc(fresh);
+      localStorage.setItem(DB_KEY, JSON.stringify(fresh));
+      return fresh;
+    }
+    const db = normalizeDB(JSON.parse(rawStr));
+    recalc(db);
+    return db;
+  }
+
+  function saveDB(db) {
+    normalizeDB(db);
+    recalc(db);
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+  }
+
+  window.api = {
+    async printPreview({ title, html, narrow, format }) {
+      const db = loadDB();
+      const initFmt = format || (narrow ? 'POS80' : (db.shopInfo?.printFormat || 'A4'));
+      const modal = document.getElementById('mobile-print-modal');
+      const body = document.getElementById('mp-body');
+      const ttl = document.getElementById('mp-title');
+      const sel = document.getElementById('mp-fmt');
+      if (modal && body) {
+        if (ttl) ttl.innerText = title || 'Print Preview';
+        body.innerHTML = html;
+        if (sel) {
+          sel.value = initFmt;
+          if (!sel.value) sel.value = 'A4';
+          window.applyMobilePrintFmt(sel.value);
+        }
+        modal.style.display = 'flex';
+        return true;
+      }
+      return false;
+    },
+
+    async getLicenseStatus() {
+      const db = loadDB();
+      const hasDefaultAdmin = db.users.some(u => u.username === 'admin' && (u.passPlain === '1234' || u.passHash === '83ba23980581920840bd7ce2f73554c1e387273a341747d276d20f86c08cd829'));
+      return {
+        valid: true,
+        machineId: 'MOBILE-DEMO',
+        info: { shop: db.shopInfo.name || 'PharmaCare Pro', exp: 'LIFETIME' },
+        hasDefaultAdmin,
+        shopInfo: db.shopInfo
+      };
+    },
+
+    async activateLicense() {
+      return { valid: true, info: { shop: 'PharmaCare Pro', exp: 'LIFETIME' } };
+    },
+
+    async openExternal(url) {
+      window.open(url, '_blank');
+      return true;
+    },
+
+    async loginUser({ username, password }) {
+      const db = loadDB();
+      const un = String(username || '').trim().toLowerCase();
+      const u = db.users.find(x => x.username.toLowerCase() === un);
+      if (!u) return { ok: false, msg: 'ভুল ইউজারনেম বা পাসওয়ার্ড!' };
+      const ok = await checkPass(u, password);
+      return ok
+        ? { ok: true, user: { id: u.id, username: u.username, name: u.name, role: u.role, permissions: resolvePerms(u) } }
+        : { ok: false, msg: 'ভুল ইউজারনেম বা পাসওয়ার্ড!' };
+    },
+
+    async changePassword({ userId, oldPass, newPass }) {
+      const db = loadDB(), u = db.users.find(x => x.id === userId);
+      if (!u || !(await checkPass(u, oldPass))) return { ok: false, msg: 'পুরোনো পাসওয়ার্ড ভুল!' };
+      u.passHash = await hashPass(newPass);
+      u.passPlain = String(newPass);
+      saveDB(db);
+      return { ok: true };
+    },
+
+    async getUsers() {
+      return loadDB().users.map(u => ({ id: u.id, username: u.username, name: u.name, role: u.role, permissions: resolvePerms(u) }));
+    },
+
+    async addUser({ username, name, role, password, permissions }) {
+      const db = loadDB(), un = String(username || '').trim().toLowerCase();
+      if (!un || !String(name || '').trim() || !password) return { ok: false, msg: 'Name, Username ও Password দিন!' };
+      if (db.users.some(u => u.username === un)) return { ok: false, msg: 'এই ইউজারনেম আছে!' };
+      const perms = Array.isArray(permissions) ? permissions : (role === 'Admin' ? [...ALL_PERMS] : [...DEFAULT_SALESMAN_PERMS]);
+      db.users.push({ id: Date.now(), username: un, name: String(name).trim(), role, passHash: await hashPass(password), passPlain: String(password), permissions: perms });
+      saveDB(db);
+      return { ok: true, users: db.users.map(u => ({ id: u.id, username: u.username, name: u.name, role: u.role, permissions: resolvePerms(u) })) };
+    },
+
+    async updateUserPerms({ id, role, permissions }) {
+      if (id === 1) return { ok: false, msg: 'Main Admin-এর অ্যাক্সেস পরিবর্তন করা যাবে না!' };
+      const db = loadDB(), u = db.users.find(x => x.id === id);
+      if (!u) return { ok: false, msg: 'ইউজার পাওয়া যায়নি!' };
+      if (role) u.role = role;
+      if (Array.isArray(permissions)) u.permissions = permissions;
+      saveDB(db);
+      return { ok: true, users: db.users.map(x => ({ id: x.id, username: x.username, name: x.name, role: x.role, permissions: resolvePerms(x) })) };
+    },
+
+    async deleteUser(id) {
+      if (id === 1) return { ok: false, msg: 'Main Admin ডিলিট হবে না!' };
+      const db = loadDB();
+      db.users = db.users.filter(u => u.id !== id);
+      saveDB(db);
+      return { ok: true, users: db.users.map(u => ({ id: u.id, username: u.username, name: u.name, role: u.role, permissions: resolvePerms(u) })) };
+    },
+
+    async getDB() { return loadDB(); },
+
+    async saveShopInfo(info) {
+      const db = loadDB();
+      db.shopInfo = {
+        name: String(info?.name || '').trim(),
+        address: String(info?.address || '').trim(),
+        phone: String(info?.phone || '').trim(),
+        logo: String(info?.logo || ''),
+        printFormat: String(info?.printFormat || 'A4')
+      };
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async toggleLock({ col, id }) {
+      const db = loadDB(), it = db[col]?.find(x => x.id === id);
+      if (!it) return { ok: false };
+      it.locked = !it.locked;
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveMed(med) {
+      const db = loadDB();
+      const isCatalog = med.isCatalog === true && (Number(med.stockPcs) || 0) <= 0;
+      if (med.id) {
+        const i = db.medicines.findIndex(m => m.id === med.id);
+        if (i > -1) db.medicines[i] = { ...db.medicines[i], ...med, isCatalog: (Number(med.stockPcs) || 0) > 0 ? false : isCatalog };
+      } else {
+        const code = med.code || nextCode('MED', db.medicines);
+        const batch = med.batch || nextCode('BAT', db.medicines, 'batch');
+        const barcode = med.barcode || ('890' + code.replace('MED-', ''));
+        db.medicines.push({ ...med, id: Date.now(), code, batch, barcode, brand: med.brand || '', generic: med.generic || '', isCatalog: false });
+      }
+      saveDB(db);
+      return db;
+    },
+
+    async delMed(id) {
+      const db = loadDB();
+      db.medicines = db.medicines.filter(m => m.id !== id);
+      saveDB(db);
+      return db;
+    },
+
+    async importBdMedicines() {
+      const db = loadDB();
+      const { added } = seedCatalog(db);
+      if (added > 0) saveDB(db);
+      return { ok: true, added, total: db.medicines.length, db };
+    },
+
+    async saveSale(sale) {
+      const db = loadDB();
+      if (sale.id) {
+        const idx = db.sales.findIndex(x => x.id === sale.id);
+        if (idx === -1) return { ok: false, msg: 'ইনভয়েস পাওয়া যায়নি!' };
+        if (db.sales[idx].locked) return { ok: false, msg: 'ভাউচার লক করা আছে!' };
+        db.sales[idx].items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) m.stockPcs += i.qty; });
+        let cost = 0;
+        sale.items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) { m.stockPcs = Math.max(0, m.stockPcs - i.qty); cost += (m.buyPrice || 0) * i.qty; } });
+        db.sales[idx] = { ...db.sales[idx], ...sale, date: combineDate(sale.date), totalCost: cost, profit: sale.total - cost };
+        saveDB(db);
+        return { ok: true, db, invId: sale.id };
+      }
+      let cost = 0;
+      sale.items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) { m.stockPcs = Math.max(0, m.stockPcs - i.qty); cost += (m.buyPrice || 0) * i.qty; } });
+      let custId = sale.customerId || null, custCode = sale.customerCode || '';
+      if (!custId && sale.due > 0 && sale.customerName && sale.customerName !== 'Walk-in Client') {
+        const c = { id: Date.now(), code: nextCode('C', db.customers), name: sale.customerName, phone: sale.customerPhone || '', address: '', openingDue: 0, due: 0 };
+        db.customers.push(c);
+        custId = c.id;
+        custCode = c.code;
+      }
+      const invId = nextCode('INV', db.sales, 'id');
+      db.sales.unshift({ ...sale, id: invId, date: combineDate(sale.date), profit: sale.total - cost, totalCost: cost, customerId: custId, customerCode: custCode, locked: false });
+      saveDB(db);
+      return { ok: true, db, invId };
+    },
+
+    async delSale(id) {
+      const db = loadDB(), s = db.sales.find(x => x.id === id);
+      if (!s || s.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+      s.items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) m.stockPcs += i.qty; });
+      db.sales = db.sales.filter(x => x.id !== id);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveCust(c) {
+      const db = loadDB();
+      if (c.id) {
+        const idx = db.customers.findIndex(x => x.id === c.id);
+        if (idx > -1) {
+          const old = db.customers[idx];
+          const sDue = db.sales.filter(s => s.customerId === old.id).reduce((a, s) => a + (s.due || 0), 0);
+          const paid = db.dueHistory.filter(h => h.customerId === old.id).reduce((a, h) => a + (h.amount || 0), 0);
+          const ret = db.salesReturns.filter(r => r.customerId === old.id && r.refundMode === 'AdjustDue').reduce((a, r) => a + (r.amount || 0), 0);
+          db.customers[idx] = { ...old, name: c.name, phone: c.phone, address: c.address, openingDue: Math.max(0, c.due - sDue + paid + ret) };
+        }
+      } else {
+        db.customers.push({ id: Date.now(), code: nextCode('C', db.customers), name: c.name, phone: c.phone, address: c.address, openingDue: c.due, due: c.due });
+      }
+      saveDB(db);
+      return db;
+    },
+
+    async delCust(id) {
+      const db = loadDB();
+      db.customers = db.customers.filter(c => c.id !== id);
+      saveDB(db);
+      return db;
+    },
+
+    async saveReceipt(d) {
+      const db = loadDB(), c = db.customers.find(x => x.id === d.customerId);
+      if (!c) return { ok: false, msg: 'কাস্টমার সিলেক্ট করুন!' };
+      if (d.id) {
+        const r = db.dueHistory.find(x => x.id === d.id);
+        if (!r || r.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        Object.assign(r, { customerId: c.id, customerCode: c.code, customerName: c.name, phone: c.phone || '', amount: d.amount, method: d.method, note: d.note, date: combineDate(d.date) });
+        saveDB(db);
+        return { ok: true, db, receipt: r };
+      }
+      const receipt = { id: Date.now(), receiptNo: nextCode('MR', db.dueHistory, 'receiptNo'), date: combineDate(d.date), customerId: c.id, customerCode: c.code, customerName: c.name, phone: c.phone || '', prevDue: c.due, amount: d.amount, remainingDue: Math.max(0, c.due - d.amount), method: d.method || 'Cash', note: d.note || '', locked: false };
+      db.dueHistory.unshift(receipt);
+      saveDB(db);
+      return { ok: true, db, receipt };
+    },
+
+    async delReceipt(id) {
+      const db = loadDB(), r = db.dueHistory.find(x => x.id === id);
+      if (!r || r.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+      db.dueHistory = db.dueHistory.filter(x => x.id !== id);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveSup(s) {
+      const db = loadDB();
+      if (s.id) {
+        const idx = db.suppliers.findIndex(x => x.id === s.id);
+        if (idx > -1) {
+          const old = db.suppliers[idx];
+          const pDue = db.purchases.filter(p => p.supplierId === old.id).reduce((a, p) => a + (p.due || 0), 0);
+          const paid = db.supplierPayments.filter(p => p.supplierId === old.id).reduce((a, p) => a + (p.amount || 0), 0);
+          const ret = db.purchaseReturns.filter(r => r.supplierId === old.id && r.refundMode === 'AdjustDue').reduce((a, r) => a + (r.amount || 0), 0);
+          db.suppliers[idx] = { ...old, name: s.name, company: s.company, phone: s.phone, openingDue: Math.max(0, (s.due || 0) - pDue + paid + ret) };
+        }
+      } else {
+        db.suppliers.push({ id: Date.now(), code: nextCode('S', db.suppliers), openingDue: s.due || 0, due: s.due || 0, name: s.name, company: s.company, phone: s.phone });
+      }
+      saveDB(db);
+      return db;
+    },
+
+    async delSup(id) {
+      const db = loadDB();
+      db.suppliers = db.suppliers.filter(s => s.id !== id);
+      saveDB(db);
+      return db;
+    },
+
+    async savePurchase(pur) {
+      const db = loadDB(), sup = db.suppliers.find(x => x.id === pur.supplierId);
+      if (!sup) return { ok: false, msg: 'সাপ্লায়ার সিলেক্ট করুন!' };
+      if (pur.id) {
+        const idx = db.purchases.findIndex(x => x.id === pur.id);
+        if (idx === -1) return { ok: false, msg: 'পাওয়া যায়নি!' };
+        if (db.purchases[idx].locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        db.purchases[idx].items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) m.stockPcs = Math.max(0, m.stockPcs - i.qty); });
+        pur.items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) { m.stockPcs += i.qty; m.isCatalog = false; if (i.price > 0) m.buyPrice = i.price; if (i.expiry) m.expiry = i.expiry; } });
+        db.purchases[idx] = { ...db.purchases[idx], ...pur, supplierName: sup.name, supplierCode: sup.code, date: combineDate(pur.date) };
+        saveDB(db);
+        return { ok: true, db, voucherNo: db.purchases[idx].voucherNo };
+      }
+      pur.items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) { m.stockPcs += i.qty; m.isCatalog = false; if (i.price > 0) m.buyPrice = i.price; if (i.expiry) m.expiry = i.expiry; } });
+      const voucherNo = nextCode('PUR', db.purchases, 'voucherNo');
+      db.purchases.unshift({ ...pur, id: Date.now(), voucherNo, supplierName: sup.name, supplierCode: sup.code, date: combineDate(pur.date), locked: false });
+      saveDB(db);
+      return { ok: true, db, voucherNo };
+    },
+
+    async delPurchase(id) {
+      const db = loadDB(), p = db.purchases.find(x => x.id === id);
+      if (!p || p.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+      p.items.forEach(i => { const m = db.medicines.find(x => x.id === i.id); if (m) m.stockPcs = Math.max(0, m.stockPcs - i.qty); });
+      db.purchases = db.purchases.filter(x => x.id !== id);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveSupPay(d) {
+      const db = loadDB(), s = db.suppliers.find(x => x.id === d.supplierId);
+      if (!s) return { ok: false, msg: 'সাপ্লায়ার সিলেক্ট করুন!' };
+      if (d.id) {
+        const p = db.supplierPayments.find(x => x.id === d.id);
+        if (!p || p.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        Object.assign(p, { supplierId: s.id, supplierCode: s.code, supplierName: s.name, amount: d.amount, account: d.account || 'Cash', note: d.note || '', date: combineDate(d.date) });
+        saveDB(db);
+        return { ok: true, db };
+      }
+      const voucherNo = nextCode('SP', db.supplierPayments, 'voucherNo');
+      db.supplierPayments.unshift({ id: Date.now(), voucherNo, supplierId: s.id, supplierCode: s.code, supplierName: s.name, amount: d.amount, account: d.account || 'Cash', note: d.note || '', date: combineDate(d.date), locked: false });
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async delSupPay(id) {
+      const db = loadDB(), p = db.supplierPayments.find(x => x.id === id);
+      if (!p || p.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+      db.supplierPayments = db.supplierPayments.filter(x => x.id !== id);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveReturn(d) {
+      const db = loadDB(), m = db.medicines.find(x => x.id === d.medId);
+      if (!m) return { ok: false, msg: 'ওষুধ সিলেক্ট করুন!' };
+      if (d.type === 'sales') {
+        if (d.id) {
+          const r = db.salesReturns.find(x => x.id === d.id);
+          if (!r || r.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+          const oldM = db.medicines.find(x => x.id === r.medId);
+          if (oldM) oldM.stockPcs = Math.max(0, oldM.stockPcs - r.qty);
+          m.stockPcs += d.qty; m.isCatalog = false;
+          Object.assign(r, { invoiceId: d.invoiceId || '', customerId: d.customerId || null, medId: m.id, medName: m.name, brand: m.brand || '', generic: m.generic || '', qty: d.qty, amount: d.amount, refundMode: d.refundMode, account: d.account || 'Cash', date: combineDate(d.date) });
+          saveDB(db);
+          return { ok: true, db };
+        }
+        m.stockPcs += d.qty; m.isCatalog = false;
+        db.salesReturns.unshift({ id: Date.now(), voucherNo: nextCode('SR', db.salesReturns, 'voucherNo'), date: combineDate(d.date), invoiceId: d.invoiceId || '', customerId: d.customerId || null, medId: m.id, medName: m.name, brand: m.brand || '', generic: m.generic || '', qty: d.qty, amount: d.amount, refundMode: d.refundMode, account: d.account || 'Cash', locked: false });
+        saveDB(db);
+        return { ok: true, db };
+      } else {
+        const s = db.suppliers.find(x => x.id === d.supplierId);
+        if (!s) return { ok: false, msg: 'সাপ্লায়ার সিলেক্ট করুন!' };
+        if (d.id) {
+          const r = db.purchaseReturns.find(x => x.id === d.id);
+          if (!r || r.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+          const oldM = db.medicines.find(x => x.id === r.medId);
+          if (oldM) oldM.stockPcs += r.qty;
+          m.stockPcs = Math.max(0, m.stockPcs - d.qty);
+          Object.assign(r, { supplierId: s.id, supplierName: s.name, medId: m.id, medName: m.name, brand: m.brand || '', generic: m.generic || '', qty: d.qty, amount: d.amount, refundMode: d.refundMode, account: d.account || 'Cash', date: combineDate(d.date) });
+          saveDB(db);
+          return { ok: true, db };
+        }
+        m.stockPcs = Math.max(0, m.stockPcs - d.qty);
+        db.purchaseReturns.unshift({ id: Date.now(), voucherNo: nextCode('PR', db.purchaseReturns, 'voucherNo'), date: combineDate(d.date), supplierId: s.id, supplierName: s.name, medId: m.id, medName: m.name, brand: m.brand || '', generic: m.generic || '', qty: d.qty, amount: d.amount, refundMode: d.refundMode, account: d.account || 'Cash', locked: false });
+        saveDB(db);
+        return { ok: true, db };
+      }
+    },
+
+    async delReturn({ type, id }) {
+      const db = loadDB();
+      if (type === 'sales') {
+        const r = db.salesReturns.find(x => x.id === id);
+        if (!r || r.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        const m = db.medicines.find(x => x.id === r.medId);
+        if (m) m.stockPcs = Math.max(0, m.stockPcs - r.qty);
+        db.salesReturns = db.salesReturns.filter(x => x.id !== id);
+      } else {
+        const r = db.purchaseReturns.find(x => x.id === id);
+        if (!r || r.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        const m = db.medicines.find(x => x.id === r.medId);
+        if (m) m.stockPcs += r.qty;
+        db.purchaseReturns = db.purchaseReturns.filter(x => x.id !== id);
+      }
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveTx(d) {
+      const db = loadDB(), col = d.col;
+      if (!['expenses', 'incomes', 'transfers'].includes(col)) return { ok: false, msg: 'ভুল ক্যাটাগরি!' };
+      const pre = col === 'expenses' ? 'EXP' : col === 'incomes' ? 'INC' : 'TR';
+      if (d.id) {
+        const it = db[col].find(x => x.id === d.id);
+        if (!it || it.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        Object.assign(it, { ...d, date: combineDate(d.date) });
+        delete it.col;
+        saveDB(db);
+        return { ok: true, db };
+      }
+      const entry = { ...d, id: Date.now(), voucherNo: nextCode(pre, db[col], 'voucherNo'), date: combineDate(d.date), locked: false };
+      delete entry.col;
+      db[col].unshift(entry);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async delTx({ col, id }) {
+      const db = loadDB(), it = db[col]?.find(x => x.id === id);
+      if (!it || it.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+      db[col] = db[col].filter(x => x.id !== id);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async saveOwnerTx(d) {
+      const db = loadDB();
+      if (d.id) {
+        const it = db.ownerLedger.find(x => x.id === d.id);
+        if (!it || it.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+        Object.assign(it, {
+          type: d.type === 'out' ? 'out' : 'in',
+          title: String(d.title || '').trim(),
+          amount: Number(d.amount) || 0,
+          account: d.account || 'Cash',
+          note: String(d.note || '').trim(),
+          date: combineDate(d.date)
+        });
+        saveDB(db);
+        return { ok: true, db };
+      }
+      db.ownerLedger.unshift({
+        id: Date.now(),
+        voucherNo: nextCode('OWN', db.ownerLedger, 'voucherNo'),
+        type: d.type === 'out' ? 'out' : 'in',
+        title: String(d.title || '').trim(),
+        amount: Number(d.amount) || 0,
+        account: d.account || 'Cash',
+        note: String(d.note || '').trim(),
+        date: combineDate(d.date),
+        locked: false
+      });
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async delOwnerTx(id) {
+      const db = loadDB(), it = db.ownerLedger.find(x => x.id === id);
+      if (!it || it.locked) return { ok: false, msg: 'ভাউচার লক করা!' };
+      db.ownerLedger = db.ownerLedger.filter(x => x.id !== id);
+      saveDB(db);
+      return { ok: true, db };
+    },
+
+    async backupDB() {
+      const dataStr = JSON.stringify(loadDB(), null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const name = `pharmacare-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { ok: true, filePath: 'Downloads/' + name };
+    },
+
+    restoreDB() {
+      return new Promise(resolve => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json';
+        inp.onchange = e => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return resolve({ ok: false });
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              const raw = JSON.parse(ev.target.result);
+              if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return resolve({ ok: false, msg: 'সঠিক Save File (.json) নয়!' });
+              const current = loadDB();
+              if (!Array.isArray(raw.users) || !raw.users.length) raw.users = current.users;
+              if (!raw.shopInfo) raw.shopInfo = current.shopInfo;
+              const db = normalizeDB(raw);
+              saveDB(db);
+              resolve({ ok: true, db });
+            } catch (err) {
+              resolve({ ok: false, msg: 'ফাইলটি পড়া যাচ্ছে না!' });
+            }
+          };
+          reader.readAsText(f);
+        };
+        inp.click();
+      });
+    },
+
+    async resetDB() {
+      const cur = loadDB();
+      const fresh = normalizeDB({ users: cur.users, shopInfo: cur.shopInfo });
+      seedCatalog(fresh);
+      saveDB(fresh);
+      return { ok: true, db: fresh };
+    }
+  };
+})();

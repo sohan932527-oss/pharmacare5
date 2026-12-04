@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>PharmaCare Pro</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <style>
+    :root{--p:#0f766e;--pd:#115e59;--bg:#f1f5f9;--c:#fff;--t:#1e293b;--d:#dc2626;--w:#d97706;--ok:#059669}
+    *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',sans-serif}
+    body{background:var(--bg);color:var(--t);height:100vh;overflow:hidden}
+    #activation-screen,#login-screen{display:flex;align-items:center;justify-content:center;height:100vh;background:linear-gradient(135deg,#0f766e,#0f172a);padding:14px}
+    .auth-box{background:#fff;padding:24px;border-radius:14px;width:420px;max-width:96vw;box-shadow:0 20px 40px rgba(0,0,0,.3)}
+    .mid-box{background:#f8fafc;border:2px dashed #94a3b8;padding:10px;border-radius:8px;font-family:monospace;font-size:15px;font-weight:700;text-align:center;margin:12px 0;user-select:all}
+    textarea,input,select{width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px;font-size:13px;background:#fff}
+    input[type="checkbox"]{width:auto;margin:0;padding:0}
+    input:focus,select:focus{outline:2px solid #14b8a6}
+    input[readonly]{background:#f8fafc;color:#475569}
+    button{background:var(--p);color:#fff;border:none;padding:8px 13px;border-radius:8px;cursor:pointer;font-weight:600;font-size:12.5px}
+    button:hover{background:var(--pd)}
+    .btn-d{background:var(--d)}.btn-k{background:#334155}.btn-w{background:var(--w)}.btn-sm{padding:4px 8px;font-size:11px}
+    #app-screen{display:none;height:100vh;flex-direction:row}
+    .sidebar{width:225px;background:#0f172a;color:#cbd5e1;display:flex;flex-direction:column;padding:12px 9px;overflow-y:auto;transition:left .25s ease}
+    .brand{color:#2dd4bf;font-size:17px;font-weight:700;margin-bottom:10px;padding-left:6px;display:flex;justify-content:space-between;align-items:center}
+    .nav-btn{background:transparent;color:#cbd5e1;text-align:left;padding:8px 10px;margin-bottom:2px;border-radius:7px;width:100%;font-size:12.5px}
+    .nav-btn.active,.nav-btn:hover{background:#1e293b;color:#fff;border-left:4px solid #2dd4bf}
+    .nav-sep{font-size:10px;text-transform:uppercase;color:#64748b;margin:8px 0 3px 8px;font-weight:700}
+    .lic{margin-top:auto;background:#1e293b;padding:9px;border-radius:8px;font-size:11px}
+    .main{flex:1;padding:18px;overflow-y:auto;width:100%}
+    .mobile-topbar{display:none;background:#0f172a;color:#fff;padding:10px 12px;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:300}
+    .mob-backdrop{display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:450}
+    .mob-close-btn{display:none;background:#334155;padding:3px 8px;font-size:12px}
+    .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+    .g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+    .card{background:var(--c);padding:14px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.04);margin-bottom:12px;overflow-x:auto}
+    .scard{background:var(--c);padding:12px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+    .scard h4{font-size:11.5px;color:#64748b;margin-bottom:4px}.scard .val{font-size:18px;font-weight:700}
+    table{width:100%;border-collapse:collapse;margin-top:6px} th,td{text-align:left;padding:7px;border-bottom:1px solid #e2e8f0;font-size:12.5px} th{background:#f8fafc}
+    .badge{padding:2px 6px;border-radius:5px;font-size:11px;font-weight:600}
+    .b-r{background:#fee2e2;color:var(--d)}.b-w{background:#fef3c7;color:var(--w)}.b-ok{background:#d1fae5;color:var(--ok)}
+    .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.65);display:none;align-items:center;justify-content:center;z-index:600;padding:10px}
+    .modal-box{background:#fff;border-radius:14px;padding:16px;width:480px;max-width:96vw;max-height:94vh;overflow-y:auto;box-shadow:0 25px 50px rgba(0,0,0,.35)}
+    .modal-box.is-dragged{position:fixed!important;margin:0!important}
+    .modal-lg{width:1180px}
+    .mhdr{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;margin-bottom:12px;cursor:move;user-select:none;gap:8px}
+    .mhdr-actions{display:flex;gap:6px;align-items:center}
+    #minimized-dock{position:fixed;bottom:14px;right:14px;z-index:950;display:flex;gap:8px;flex-wrap:wrap;max-width:92vw;justify-content:flex-end;pointer-events:none}
+    .min-chip{pointer-events:auto;background:#0f172a;color:#fff;border:1px solid #2dd4bf;border-radius:10px;padding:6px 10px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 20px rgba(0,0,0,.28);font-size:12px;font-weight:600;cursor:pointer}
+    .min-chip .min-x{background:var(--d);color:#fff;border:none;border-radius:5px;padding:2px 6px;font-size:10.5px;cursor:pointer}
+    .perm-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px;max-height:190px;overflow-y:auto;margin-bottom:8px}
+    .perm-item{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;padding:2px 4px;border-radius:4px}
+    .pos-g{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+    .ebar{display:flex;gap:6px;align-items:end;background:#f0fdfa;border:1px solid #99f6e4;padding:9px;border-radius:10px;margin-bottom:9px;flex-wrap:wrap}
+    .ebar label{display:block;font-size:11px;font-weight:600;color:var(--p);margin-bottom:2px} .ebar input{margin:0}
+    .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;max-height:42vh;overflow-y:auto}
+    .mitem{border:1px solid #e2e8f0;padding:8px;border-radius:9px;cursor:pointer;background:#fff}
+    .mitem:hover,.mitem.sel{border-color:var(--p);background:#f0fdfa}
+    .swrap{position:relative}
+    .sdrop{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #94a3b8;border-radius:8px;max-height:170px;overflow-y:auto;z-index:200;display:none}
+    .sopt{padding:7px 9px;cursor:pointer;font-size:12.5px;border-bottom:1px solid #f1f5f9} .sopt:hover{background:#f0fdfa}
+    .r{text-align:right}.c{text-align:center}
+
+    /* MOBILE RESPONSIVE */
+    @media(max-width:1180px){.g5{grid-template-columns:repeat(3,1fr)}}
+    @media(max-width:900px){
+      #app-screen{flex-direction:column}
+      .mobile-topbar{display:flex}
+      .mob-close-btn{display:inline-block}
+      .sidebar{position:fixed;top:0;bottom:0;left:-245px;z-index:500;width:235px;box-shadow:6px 0 25px rgba(0,0,0,.4)}
+      .sidebar.open{left:0}
+      .mob-backdrop.show{display:block}
+      .main{padding:12px;height:calc(100vh - 50px)}
+      .g2,.g3,.pos-g{grid-template-columns:1fr}
+      .g4,.g5{grid-template-columns:1fr 1fr}
+      .pos-g > div:last-child{border-left:none!important;padding-left:0!important;border-top:1px solid #e2e8f0;padding-top:12px}
+      #u-perm-grid{grid-template-columns:1fr 1fr!important}
+      .scard .val{font-size:16px}
+      h2{font-size:18px}
+    }
+    @media print{
+      body{height:auto!important;overflow:visible!important;background:#fff!important}
+      #activation-screen,#login-screen,#app-screen,#minimized-dock,.modal-bg:not(#mobile-print-modal),.mp-bar{display:none!important}
+      #mobile-print-modal{position:static!important;display:block!important;background:#fff!important;padding:0!important}
+      #mobile-print-modal .modal-box{box-shadow:none!important;max-width:100%!important;max-height:none!important;width:100%!important;padding:0!important;overflow:visible!important}
+    }
+  </style>
+  <style id="mp-fmt-style"></style>
+</head>
+<body>
+  <div id="activation-screen" style="display:none">
+    <div class="auth-box">
+      <h2 style="color:var(--p)">PharmaCare Pro Activation</h2>
+      <div class="mid-box" id="show-mid">MOBILE-DEMO</div>
+      <input type="text" id="act-shop"><select id="act-plan"><option value="Lifetime">Lifetime</option></select><input type="text" id="act-trx"><p id="act-wa-msg"></p>
+      <textarea id="license-input" rows="2"></textarea><p id="auth-msg"></p>
+      <button style="width:100%" onclick="activateApp()">Activate</button>
+    </div>
+  </div>
+
+  <div id="login-screen" style="display:none">
+    <div class="auth-box">
+      <div style="text-align:center;margin-bottom:8px">
+        <img id="login-shop-logo" style="display:none;max-height:58px;max-width:160px;object-fit:contain;margin:0 auto 6px">
+      </div>
+      <h2 id="login-shop-name" style="color:var(--p);text-align:center;margin-bottom:12px">💊 PharmaCare Pro</h2>
+      <input type="text" id="login-user" placeholder="Username" onkeydown="if(event.key==='Enter')document.getElementById('login-pass').focus()">
+      <input type="password" id="login-pass" placeholder="Password" onkeydown="if(event.key==='Enter')loginApp()">
+      <p id="login-msg" style="color:var(--d);font-size:12px;margin-bottom:8px"></p>
+      <button style="width:100%;margin-bottom:8px" onclick="loginApp()">🔐 Login</button>
+      <button style="width:100%;background:#0284c7" onclick="quickDemoLogin()">⚡ 1-Tap Demo Login (admin / 1234)</button>
+      <p id="default-login-hint" style="display:none;margin-top:10px;font-size:12px;text-align:center;color:#475569">Default: <b>admin</b> / <b>1234</b></p>
+      <div style="margin-top:14px;padding-top:8px;border-top:1px solid #e2e8f0;text-align:center;font-size:11.5px;color:#475569">
+        Powered by <b style="color:var(--p)">Sohan IT</b> | 📞 <b>01315789192</b>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-screen">
+    <div class="mobile-topbar">
+      <button type="button" class="btn-k" onclick="toggleSidebar()" style="padding:6px 10px;font-size:14px">☰ Menu</button>
+      <b id="m-top-title" style="color:#2dd4bf;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">PharmaCare Pro</b>
+      <button type="button" class="btn-sm" onclick="openPosModal('sale')">+ Sale</button>
+    </div>
+    <div class="mob-backdrop" id="mob-backdrop" onclick="toggleSidebar(false)"></div>
+
+    <div class="sidebar" id="sidebar">
+      <div class="brand">
+        <span>💊 PharmaCare Pro</span>
+        <button type="button" class="mob-close-btn" onclick="toggleSidebar(false)">✕</button>
+      </div>
+      <button class="nav-btn active" id="nav-dashboard" onclick="tab('dashboard',this)">📊 Dashboard</button>
+      <div class="nav-sep" id="sep-vouchers">Vouchers (Popup)</div>
+      <button class="nav-btn" id="nav-sales" onclick="tab('sales',this)">🛒 Sales</button>
+      <button class="nav-btn" id="nav-sr" onclick="tab('sr',this)">↩️ Sales Return</button>
+      <button class="nav-btn" id="nav-purchase" onclick="tab('purchase',this)">🚚 Purchase</button>
+      <button class="nav-btn" id="nav-pr" onclick="tab('pr',this)">↪️ Purchase Return</button>
+      <button class="nav-btn" id="nav-receipt" onclick="tab('receipt',this)">🧾 Receipt (Client)</button>
+      <button class="nav-btn" id="nav-payment" onclick="tab('payment',this)">💸 Payment &amp; Expense</button>
+      <div class="nav-sep" id="sep-master">Master &amp; Stock</div>
+      <button class="nav-btn" id="nav-stock" onclick="tab('stock',this)">📦 Stock &amp; Medicines</button>
+      <button class="nav-btn" id="nav-clients" onclick="tab('clients',this)">👥 Clients &amp; Due</button>
+      <button class="nav-btn" id="nav-suppliers" onclick="tab('suppliers',this)">🏭 Suppliers &amp; Due</button>
+      <div class="nav-sep" id="sep-ledgers">Separate Ledgers</div>
+      <button class="nav-btn" id="nav-cl" onclick="tab('cl',this)">📒 Client Ledger</button>
+      <button class="nav-btn" id="nav-sl" onclick="tab('sl',this)">📙 Supplier Ledger</button>
+      <button class="nav-btn" id="nav-al" onclick="tab('al',this)">🏦 Account Ledgers</button>
+      <button class="nav-btn" id="nav-pl" onclick="tab('pl',this)">👤 Personal Ledger</button>
+      <button class="nav-btn" id="nav-dc" onclick="tab('dc',this)">📅 Day Cash Statement</button>
+      <button class="nav-btn" id="nav-settings" onclick="tab('settings',this)">⚙️ Settings &amp; Users</button>
+      <button class="nav-btn" id="nav-renew" onclick="tab('renew',this)">🔑 License &amp; Renew</button>
+      <div class="lic">
+        <div id="shop-title" style="font-weight:700;color:#fff">Shop</div>
+        <div id="user-badge" style="color:#2dd4bf;margin-top:2px">-</div>
+        <div id="lic-exp-badge" style="margin-top:4px;font-size:10.5px;color:#fcd34d">Exp: -</div>
+        <button class="btn-w btn-sm" id="lic-renew-btn" style="width:100%;margin-top:6px" onclick="tab('renew',document.getElementById('nav-renew'))">🔄 Renew / Key</button>
+        <button class="btn-d btn-sm" style="width:100%;margin-top:5px" onclick="logoutApp()">🔒 Logout</button>
+        <div style="margin-top:7px;padding-top:6px;border-top:1px solid #334155;font-size:10px;color:#94a3b8;text-align:center">
+          Powered by <b style="color:#2dd4bf">Sohan IT</b><br>📞 01315789192
+        </div>
+      </div>
+    </div>
+
+    <div class="main">
+      <div id="tab-dashboard" class="t">
+        <div class="hdr">
+          <h2>Business Dashboard</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button id="dash-sale-btn" onclick="openPosModal('sale')">+ New Sale</button>
+            <button id="dash-pur-btn" class="btn-k" onclick="openPosModal('purchase')">+ New Purchase</button>
+            <button id="dash-rc-btn" onclick="openRcModal()">+ Receipt</button>
+            <button id="dash-sp-btn" class="btn-w" onclick="openSpModal()">+ Payment</button>
+            <button id="dash-pl-btn" style="background:#7c3aed" onclick="openPlModal()">+ Owner Cash</button>
+          </div>
+        </div>
+        <div id="dash-exp-warn" style="display:none;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:9px 13px;border-radius:10px;margin-bottom:12px;justify-content:space-between;align-items:center;font-size:13px">
+          <span id="dash-exp-text">⚠️ License Alert</span>
+          <button class="btn-w btn-sm" id="dash-exp-btn" onclick="tab('renew',document.getElementById('nav-renew'))">🔄 Renew Now</button>
+        </div>
+        <div class="g5" style="margin-bottom:12px">
+          <div class="scard"><h4>Today's Sales</h4><div class="val" id="st-sales">৳ 0</div></div>
+          <div class="scard" id="st-profit-card"><h4>Today's Net Profit</h4><div class="val" style="color:var(--ok)" id="st-profit">৳ 0</div><small style="font-size:10px;color:#64748b">Sales + Extra Income - Exp</small></div>
+          <div class="scard"><h4>Today's Expense</h4><div class="val" style="color:var(--w)" id="st-exp">৳ 0</div></div>
+          <div class="scard"><h4>Today's Purchase</h4><div class="val" style="color:#0284c7" id="st-pur">৳ 0</div></div>
+          <div class="scard" id="st-cash-card"><h4>Cash in Hand</h4><div class="val" style="color:var(--ok)" id="st-cash">৳ 0</div></div>
+          <div class="scard"><h4>Total Stock Amount</h4><div class="val" style="color:var(--p)" id="st-stkval">৳ 0</div></div>
+          <div class="scard"><h4>Total Client Due</h4><div class="val" style="color:var(--d)" id="st-due">৳ 0</div></div>
+          <div class="scard"><h4>Payable Amount (Supplier)</h4><div class="val" style="color:var(--d)" id="st-supdue">৳ 0</div></div>
+          <div class="scard"><h4>Low Stock (&lt;20)</h4><div class="val" style="color:var(--w)" id="st-low">0</div></div>
+          <div class="scard"><h4>Expiring (&lt;30d)</h4><div class="val" style="color:var(--d)" id="st-expd">0</div></div>
+        </div>
+        <div class="g2">
+          <div class="card">
+            <h3>⚠️ Stock &amp; Expiry Alerts</h3>
+            <table><thead><tr><th>ID</th><th>Item Name</th><th>Brand</th><th>Generic</th><th>Batch</th><th>Stock</th><th>Expiry</th><th>Status</th></tr></thead><tbody id="alert-tb"></tbody></table>
+          </div>
+          <div class="card">
+            <h3>🏭 Supplier Payable Due (Quick Pay)</h3>
+            <table><thead><tr><th>ID</th><th>Supplier</th><th>Company</th><th>Payable Due</th><th>Action</th></tr></thead><tbody id="dash-sup-tb"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-sales" class="t" style="display:none">
+        <div class="hdr"><h2>🛒 Sales Invoices</h2><button onclick="openPosModal('sale')">+ New Sale Popup</button></div>
+        <div class="card">
+          <input type="text" id="sales-q" placeholder="Search Invoice No (INV-...), Client Name, Mobile or ID..." oninput="rSales()">
+          <table><thead><tr><th>Invoice</th><th>Date</th><th>Client</th><th>Items / Brand</th><th>Total</th><th>Paid/Due</th><th id="th-prof">Profit</th><th>Lock</th><th>Action</th></tr></thead><tbody id="sales-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-sr" class="t" style="display:none">
+        <div class="hdr"><h2>↩️ Sales Return</h2><button onclick="openSrModal()">+ New Sales Return Popup</button></div>
+        <div class="card"><table><thead><tr><th>Voucher</th><th>Date</th><th>Invoice</th><th>Item Name</th><th>Brand</th><th>Generic</th><th>Qty</th><th>Amount</th><th>Mode</th><th>Lock</th><th>Action</th></tr></thead><tbody id="sr-tb"></tbody></table></div>
+      </div>
+
+      <div id="tab-purchase" class="t" style="display:none">
+        <div class="hdr"><h2>🚚 Purchases</h2><button onclick="openPosModal('purchase')">+ New Purchase Popup</button></div>
+        <div class="card">
+          <input type="text" id="pur-q" placeholder="Search Voucher (PUR-...) or Supplier..." oninput="rPurchases()">
+          <table><thead><tr><th>Voucher</th><th>Date</th><th>Supplier</th><th>Items / Brand</th><th>Total</th><th>Paid/Due</th><th>Lock</th><th>Action</th></tr></thead><tbody id="pur-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-pr" class="t" style="display:none">
+        <div class="hdr"><h2>↪️ Purchase Return</h2><button onclick="openPrModal()">+ New Purchase Return Popup</button></div>
+        <div class="card"><table><thead><tr><th>Voucher</th><th>Date</th><th>Supplier</th><th>Item Name</th><th>Brand</th><th>Generic</th><th>Qty</th><th>Amount</th><th>Mode</th><th>Lock</th><th>Action</th></tr></thead><tbody id="pr-tb"></tbody></table></div>
+      </div>
+
+      <div id="tab-receipt" class="t" style="display:none">
+        <div class="hdr"><h2>🧾 Customer Receipts</h2><button onclick="openRcModal()">+ New Receipt Popup</button></div>
+        <div class="card"><table><thead><tr><th>Receipt</th><th>Date</th><th>Client</th><th>Acc</th><th>Paid (৳)</th><th>Note</th><th>Lock</th><th>Action</th></tr></thead><tbody id="rc-tb"></tbody></table></div>
+      </div>
+
+      <div id="tab-payment" class="t" style="display:none">
+        <div class="hdr"><h2>💸 Supplier Payments &amp; Expenses</h2><div style="display:flex;gap:8px"><button onclick="openSpModal()">+ Pay Supplier Popup</button><button class="btn-d" onclick="openTxModal()">+ Expense / Income Popup</button></div></div>
+        <div class="g2">
+          <div class="card"><h4>Supplier Payments</h4><table><thead><tr><th>Voucher</th><th>Date</th><th>Supplier</th><th>Acc</th><th>Amt</th><th>Lock</th><th>Action</th></tr></thead><tbody id="sp-tb"></tbody></table></div>
+          <div class="card"><h4>Expenses &amp; Extra Income</h4><table><thead><tr><th>Voucher</th><th>Date</th><th>Title</th><th>Acc</th><th>Amt</th><th>Lock</th><th>Action</th></tr></thead><tbody id="ie-tb"></tbody></table></div>
+        </div>
+      </div>
+
+      <div id="tab-stock" class="t" style="display:none">
+        <div class="hdr">
+          <h2>📦 Stock &amp; Medicines</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button onclick="openMedModal()">+ Add Medicine Popup</button>
+            <button class="btn-w" onclick="loadBdCatalog()">📥 Load BD 1000 Medicines</button>
+            <button class="btn-k" onclick="printStock()">🖨️ Print Stock</button>
+          </div>
+        </div>
+        <div class="g4" style="margin-bottom:12px">
+          <div class="scard"><h4>Items</h4><div class="val" id="sk-cnt">0</div></div>
+          <div class="scard"><h4>Total Pcs</h4><div class="val" id="sk-qty">0</div></div>
+          <div class="scard"><h4>Buy Value</h4><div class="val" id="sk-bval">৳ 0</div></div>
+          <div class="scard"><h4>Sell Value</h4><div class="val" style="color:var(--p)" id="sk-sval">৳ 0</div></div>
+        </div>
+        <div class="card">
+          <div class="g2">
+            <input type="text" id="sk-q" placeholder="Search Item Name, Brand, Generic, ID, Batch, Barcode..." oninput="rStock()">
+            <select id="sk-f" onchange="rStock()">
+              <option value="all">All Medicines</option>
+              <option value="instock">In Stock (&gt;0)</option>
+              <option value="low">Low (&lt;20)</option>
+              <option value="exp">Expiring (&lt;30d)</option>
+            </select>
+          </div>
+          <p id="sk-note" style="font-size:12px;color:#64748b;margin-bottom:4px"></p>
+          <table><thead><tr><th>ID</th><th>Item Name</th><th>Brand</th><th>Generic</th><th>Batch</th><th>Expiry</th><th>Buy/Sell</th><th>Stock</th><th>Buy Value</th><th>Action</th></tr></thead><tbody id="sk-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-clients" class="t" style="display:none">
+        <div class="hdr"><h2>👥 Clients &amp; Due List</h2><div style="display:flex;gap:8px"><button onclick="openCustModal()">+ Add Client Popup</button><button class="btn-k" onclick="printDue()">🖨️ Print Due List</button></div></div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px"><h3>Total Receivable Due</h3><b style="color:var(--d)">৳ <span id="c-totdue">0</span></b></div>
+          <div class="g2"><input type="text" id="c-q" placeholder="Search Name, Mobile or Client ID (C-1001)..." oninput="rClients()"><select id="c-f" onchange="rClients()"><option value="due">Due Only</option><option value="all">All Clients</option></select></div>
+          <table><thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Address</th><th>Due</th><th>Action</th></tr></thead><tbody id="c-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-suppliers" class="t" style="display:none">
+        <div class="hdr"><h2>🏭 Suppliers &amp; Due List</h2><button onclick="openSupModal()">+ Add Supplier Popup</button></div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px"><h3>Total Payable Due</h3><b style="color:var(--d)">৳ <span id="s-totdue">0</span></b></div>
+          <input type="text" id="s-q" placeholder="Search Supplier Name, Mobile or ID..." oninput="rSups()">
+          <table><thead><tr><th>ID</th><th>Name</th><th>Company</th><th>Mobile</th><th>Due</th><th>Action</th></tr></thead><tbody id="s-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-cl" class="t" style="display:none">
+        <div class="hdr"><h2>📒 Client Ledger</h2><button class="btn-k" onclick="printCLedger()">🖨️ Print Client Ledger</button></div>
+        <div class="card">
+          <div class="g4"><input type="text" id="cl-q" placeholder="Search Client (Name/Mobile/ID)..." oninput="rLedgerSelects()"><select id="cl-c" onchange="rCLedger()"></select><input type="date" id="cl-from" onchange="rCLedger()"><input type="date" id="cl-to" onchange="rCLedger()"></div>
+          <table><thead><tr><th>Date</th><th>Voucher</th><th>Details</th><th>Due (+)</th><th>Paid (-)</th><th>Balance</th></tr></thead><tbody id="cl-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-sl" class="t" style="display:none">
+        <div class="hdr"><h2>📙 Supplier Ledger</h2><button class="btn-k" onclick="printSLedger()">🖨️ Print Supplier Ledger</button></div>
+        <div class="card">
+          <div class="g4"><input type="text" id="sl-q" placeholder="Search Supplier..." oninput="rLedgerSelects()"><select id="sl-s" onchange="rSLedger()"></select><input type="date" id="sl-from" onchange="rSLedger()"><input type="date" id="sl-to" onchange="rSLedger()"></div>
+          <table><thead><tr><th>Date</th><th>Voucher</th><th>Details</th><th>Bill (+)</th><th>Paid (-)</th><th>Balance</th></tr></thead><tbody id="sl-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-al" class="t" style="display:none">
+        <div class="hdr"><h2>🏦 Cash / bKash / Nagad / Bank Ledgers</h2><div style="display:flex;gap:8px"><button onclick="openTrModal()">🔁 Transfer Money Popup</button><button class="btn-k" onclick="printAccLedger()">🖨️ Print Ledger</button></div></div>
+        <div class="g4" style="margin-bottom:12px">
+          <div class="scard"><h4>💵 Cash</h4><div class="val" style="color:var(--ok)" id="bal-Cash">৳ 0</div></div>
+          <div class="scard"><h4>📱 bKash</h4><div class="val" style="color:#db2777" id="bal-bKash">৳ 0</div></div>
+          <div class="scard"><h4>📱 Nagad</h4><div class="val" style="color:var(--w)" id="bal-Nagad">৳ 0</div></div>
+          <div class="scard"><h4>🏦 Bank</h4><div class="val" style="color:var(--p)" id="bal-Bank">৳ 0</div></div>
+        </div>
+        <div class="card">
+          <div class="g3"><select id="al-acc" onchange="rAccLedger()"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select><input type="date" id="al-from" onchange="rAccLedger()"><input type="date" id="al-to" onchange="rAccLedger()"></div>
+          <table><thead><tr><th>Date</th><th>Voucher</th><th>Details</th><th>In (+)</th><th>Out (-)</th><th>Balance</th></tr></thead><tbody id="al-tb"></tbody></table>
+        </div>
+        <div class="card"><h4>Recent Account Transfers</h4><table><thead><tr><th>Voucher</th><th>Date</th><th>From → To</th><th>Amt</th><th>Note</th><th>Lock</th><th>Action</th></tr></thead><tbody id="tr-tb"></tbody></table></div>
+      </div>
+
+      <div id="tab-pl" class="t" style="display:none">
+        <div class="hdr">
+          <h2>👤 Personal / Owner Cash Ledger</h2>
+          <div style="display:flex;gap:8px">
+            <button style="background:#7c3aed" onclick="openPlModal()">+ Owner Cash In / Withdraw</button>
+            <button class="btn-k" onclick="printPLedger()">🖨️ Print Personal Ledger</button>
+          </div>
+        </div>
+        <div class="g3" style="margin-bottom:12px">
+          <div class="scard"><h4>Owner Cash In / Capital (+)</h4><div class="val" style="color:var(--ok)" id="pl-in">৳ 0</div></div>
+          <div class="scard"><h4>Personal Withdraw (-)</h4><div class="val" style="color:var(--d)" id="pl-out">৳ 0</div></div>
+          <div class="scard"><h4>Net Owner Capital in Business</h4><div class="val" style="color:#7c3aed" id="pl-net">৳ 0</div></div>
+        </div>
+        <div class="card">
+          <div class="g4">
+            <select id="pl-type" onchange="rPLedger()"><option value="all">All Types</option><option value="in">Cash In (+)</option><option value="out">Withdraw (-)</option></select>
+            <select id="pl-acc" onchange="rPLedger()"><option value="all">All Accounts</option><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select>
+            <input type="date" id="pl-from" onchange="rPLedger()">
+            <input type="date" id="pl-to" onchange="rPLedger()">
+          </div>
+          <table><thead><tr><th>Date</th><th>Voucher</th><th>Type</th><th>Title / Note</th><th>Acc</th><th>In (+)</th><th>Withdraw (-)</th><th>Lock</th><th>Action</th></tr></thead><tbody id="pl-tb"></tbody></table>
+        </div>
+      </div>
+
+      <div id="tab-dc" class="t" style="display:none">
+        <div class="hdr"><h2>📅 Day Cash Statement</h2><button class="btn-k" onclick="printDayCash()">🖨️ Print Day Cash</button></div>
+        <div class="card"><input type="date" id="dc-date" style="width:200px" onchange="rDayCash()"><table><tbody id="dc-tb"></tbody></table></div>
+        <div class="card"><h4>Cash Transactions</h4><table><thead><tr><th>Voucher</th><th>Details</th><th>In (+)</th><th>Out (-)</th></tr></thead><tbody id="dc-items-tb"></tbody></table></div>
+      </div>
+
+      <div id="tab-settings" class="t" style="display:none">
+        <div class="hdr"><h2>⚙️ Shop Info, Users, Password &amp; Backup</h2></div>
+        <div class="g2">
+          <div class="card" id="shop-info-box">
+            <h4 style="margin-bottom:8px;color:var(--p)">🏪 Shop Info, Logo &amp; Print Format</h4>
+            <input type="text" id="sp-shop-name" placeholder="Shop / Pharmacy Name *">
+            <input type="text" id="sp-shop-addr" placeholder="Shop Address (ইনভয়েসে দেখাবে)">
+            <input type="text" id="sp-shop-phone" placeholder="Phone / Mobile Number (ইনভয়েসে দেখাবে)">
+            <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4px">Default Print Format:</label>
+            <select id="sp-print-fmt">
+              <option value="A4">A4 (Full Page)</option>
+              <option value="A5">A5 (Half Page)</option>
+              <option value="POS80">POS Thermal (80mm)</option>
+              <option value="POS58">POS Thermal (58mm)</option>
+            </select>
+            <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4px">Shop Logo (PNG/JPG):</label>
+            <input type="file" id="sp-shop-logo-file" accept="image/*" onchange="onLogoPick(event)">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+              <img id="sp-shop-logo-prev" style="display:none;max-height:58px;max-width:160px;object-fit:contain;border:1px solid #cbd5e1;padding:4px;border-radius:6px;background:#fff">
+              <button type="button" id="sp-shop-logo-clear" class="btn-d btn-sm" style="display:none" onclick="clearShopLogo()">🗑️ Remove Logo</button>
+            </div>
+            <p id="sp-shop-msg" style="font-size:12px;margin-bottom:6px;color:var(--ok)"></p>
+            <button style="width:100%" onclick="saveShopProfile()">💾 Save Shop Info &amp; Print Settings</button>
+          </div>
+
+          <div class="card">
+            <h4 style="margin-bottom:8px;color:var(--p)">🔐 Change Password</h4>
+            <input type="password" id="cp-old" placeholder="Old Password">
+            <input type="password" id="cp-new" placeholder="New Password">
+            <button onclick="chgPass()">Update Password</button>
+
+            <div id="bk-box" style="margin-top:16px;padding-top:12px;border-top:1px solid #e2e8f0">
+              <h4 style="margin-bottom:8px;color:var(--p)">💾 Backup, Save File &amp; Fresh Reset</h4>
+              <button style="width:100%;margin-bottom:8px" onclick="doBk()">⬇️ Backup Save File (.json)</button>
+              <button class="btn-k" style="width:100%;margin-bottom:8px" onclick="doRs()">⬆️ Upload Save File (.json)</button>
+              <button class="btn-d" style="width:100%" onclick="doReset()">🗑️ Reset All Data (Fresh Start)</button>
+            </div>
+          </div>
+
+          <div class="card" id="u-box" style="grid-column:1 / -1">
+            <h4 style="margin-bottom:8px;color:var(--p)">👥 Users &amp; Option Access Control (Admin)</h4>
+            <div class="g4">
+              <input type="text" id="u-name" placeholder="Full Name *">
+              <input type="text" id="u-un" placeholder="Username *">
+              <select id="u-role" onchange="presetAddUserPerms()"><option value="Salesman">Salesman</option><option value="Admin">Admin</option></select>
+              <input type="password" id="u-pw" placeholder="Password *">
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;flex-wrap:wrap;gap:6px">
+              <span style="font-size:12px;font-weight:600;color:#475569">অ্যাক্সেস অপশন সিলেক্ট করুন:</span>
+              <div style="display:flex;gap:5px">
+                <button type="button" class="btn-sm btn-k" onclick="setPermCheckboxes('u-perm-grid','all')">Select All</button>
+                <button type="button" class="btn-sm btn-w" onclick="setPermCheckboxes('u-perm-grid','salesman')">Salesman Default</button>
+                <button type="button" class="btn-sm btn-d" onclick="setPermCheckboxes('u-perm-grid','none')">Clear</button>
+              </div>
+            </div>
+            <div class="perm-grid" id="u-perm-grid" style="grid-template-columns:repeat(4,1fr)"></div>
+            <button onclick="addU()">+ Add User with Selected Access</button>
+            <table style="margin-top:10px"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Allowed Options</th><th>Action</th></tr></thead><tbody id="u-tb"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-renew" class="t" style="display:none">
+        <div class="hdr">
+          <h2>🔑 License Expiry &amp; Early Renew Center</h2>
+          <span style="font-size:12.5px;color:#475569">Powered by <b style="color:var(--p)">Sohan IT</b> | 📞 <b>01315789192</b></span>
+        </div>
+        <div class="g4" style="margin-bottom:12px">
+          <div class="scard"><h4>Shop Name</h4><div class="val" style="font-size:15px" id="rn-shop">-</div></div>
+          <div class="scard"><h4>Mode</h4><div class="val" style="font-size:15px;font-family:monospace" id="rn-mid">MOBILE-DEMO</div></div>
+          <div class="scard"><h4>License Expiry</h4><div class="val" style="font-size:16px" id="rn-exp">LIFETIME</div><small id="rn-left" style="font-weight:600"></small></div>
+          <div class="scard"><h4>Support / bKash / Nagad</h4><div class="val" style="font-size:16px;color:var(--p)">01315789192</div><small style="color:#64748b">Sohan IT</small></div>
+        </div>
+        <div class="g2">
+          <div class="card">
+            <h3 style="margin-bottom:8px;color:var(--p)">WhatsApp-এ যোগাযোগ / অর্ডার</h3>
+            <div class="g2">
+              <select id="rn-plan"><option value="1 Year" selected>1 Year Renew</option><option value="Lifetime">Lifetime License</option></select>
+              <input type="text" id="rn-method" value="bKash" placeholder="Payment Method">
+            </div>
+            <div class="g2"><input type="text" id="rn-trx" placeholder="TrxID *"><input type="text" id="rn-sender" placeholder="Your Mobile"></div>
+            <button style="width:100%;background:#16a34a" onclick="sendRenewWA('rn')">💬 WhatsApp (01315789192)</button>
+            <p id="rn-wa-msg" style="font-size:12px;margin-top:8px;color:#0f766e"></p>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:8px;color:var(--p)">License Key</h3>
+            <textarea id="early-key-input" rows="3" placeholder="Paste License Key..."></textarea>
+            <p id="early-key-msg" style="font-size:12px;margin-bottom:8px"></p>
+            <button style="width:100%" onclick="earlyRenewApp()">✅ Update License</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARED POS POPUP -->
+  <div class="modal-bg" id="pos-modal">
+    <div class="modal-box modal-lg">
+      <div class="mhdr">
+        <h3 id="pm-title">New Sale</h3>
+        <div>
+          <button id="pm-new-med-btn" class="btn-w btn-sm" style="display:none;margin-right:8px" onclick="toggleNewMedBox()">+ New Item Entry</button>
+          <button class="btn-d btn-sm" onclick="closeM('pos-modal')">✕ Close</button>
+        </div>
+      </div>
+      <input type="hidden" id="pm-edit-id">
+      <div class="pos-g">
+        <div>
+          <div class="ebar">
+            <div style="flex:2;min-width:140px"><label>Selected Item <span id="pe-info"></span></label><input type="text" id="pe-name" placeholder="Select item..." readonly tabindex="-1"></div>
+            <div style="width:70px"><label>Qty</label><input type="number" id="pe-qty" min="1" onkeydown="if(event.key==='Enter'){event.preventDefault();pePriceFocus()}"></div>
+            <div style="width:85px"><label>Price (৳)</label><input type="number" id="pe-price" step="0.01" onfocus="this.select()" onkeydown="pePriceKey(event)"></div>
+            <div id="pe-exp-wrap" style="width:130px;display:none"><label>Expire Date</label><input type="date" id="pe-exp" onkeydown="if(event.key==='Enter'){event.preventDefault();addCart()}"></div>
+            <button onclick="addCart()" style="white-space:nowrap">+ Add</button>
+          </div>
+
+          <div id="pm-new-med-box" style="display:none;background:#fffbeb;border:1px solid #fcd34d;padding:10px;border-radius:10px;margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <b style="font-size:12.5px;color:#b45309">➕ New Item Entry</b>
+              <button class="btn-sm btn-d" onclick="toggleNewMedBox(false)">✕</button>
+            </div>
+            <div class="g4">
+              <input type="text" id="nm-code" readonly placeholder="Auto ID">
+              <input type="text" id="nm-bar" placeholder="Barcode">
+              <input type="text" id="nm-name" placeholder="Item Name *">
+              <input type="text" id="nm-brand" placeholder="Brand">
+              <input type="text" id="nm-gen" placeholder="Generic">
+              <input type="text" id="nm-bat" placeholder="Batch">
+              <input type="date" id="nm-exp">
+              <input type="number" step="0.01" id="nm-buy" placeholder="Buy ৳ *">
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="number" step="0.01" id="nm-sell" style="width:110px;margin:0" placeholder="Sell ৳ *">
+              <input type="number" id="nm-box" value="10" style="width:80px;margin:0" placeholder="Box">
+              <input type="number" id="nm-qty" value="1" style="width:90px;margin:0" placeholder="Qty *">
+              <button style="flex:1" onclick="saveNewMedToPurchase()">Save &amp; Add</button>
+            </div>
+          </div>
+
+          <input type="text" id="pm-q" placeholder="Search Item / Brand / Generic / Barcode..." oninput="rModalGrid()" onkeydown="onBarcode(event)">
+          <div class="mgrid" id="pm-grid"></div>
+        </div>
+
+        <div style="border-left:1px solid #e2e8f0;padding-left:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <b id="pm-no" style="color:var(--p)">INV-1001</b>
+            <input type="date" id="pm-date" style="width:145px;margin:0;padding:4px">
+          </div>
+          <div style="max-height:175px;overflow-y:auto"><table><thead><tr><th>Item Name</th><th>Brand</th><th>Generic</th><th>Qty</th><th>Rate</th><th>Total</th><th></th></tr></thead><tbody id="pm-cart-tb"></tbody></table></div>
+          <div style="margin-top:8px;font-size:13px">
+            <div style="display:flex;justify-content:space-between"><span>Discount (৳):</span><input type="number" id="pm-disc" value="0" style="width:80px;margin:0;padding:3px" oninput="rCart()"></div>
+            <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:700;margin:6px 0"><span>Net Total:</span><span id="pm-net">৳ 0.00</span></div>
+            <div style="background:#f8fafc;padding:8px;border-radius:8px;margin-bottom:8px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px"><small id="pm-party-badge" style="font-weight:700;color:var(--p)">Walk-in Client</small><button class="btn-sm btn-k" id="pm-party-reset" onclick="resetModalParty()">Walk-in</button></div>
+              <div class="swrap"><input type="text" id="pm-party-q" placeholder="Search Name / Mobile / ID..." oninput="searchModalParty()" onfocus="searchModalParty()"><div class="sdrop" id="pm-party-drop"></div></div>
+              <input type="hidden" id="pm-party-id"><input type="hidden" id="pm-party-code">
+              <div class="g2"><input type="text" id="pm-party-name" placeholder="Name"><input type="text" id="pm-party-phone" placeholder="Mobile"></div>
+              <div class="g2"><select id="pm-acc" style="margin:0"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select><input type="number" id="pm-paid" placeholder="Paid Amount" style="margin:0" oninput="updDue()"></div>
+              <div id="pm-due-prev" style="text-align:right;font-size:12px;font-weight:700;margin-top:4px"></div>
+            </div>
+            <button id="pm-save-btn" style="width:100%" onclick="savePosModal()">Complete &amp; Print</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OTHER POPUPS -->
+  <div class="modal-bg" id="sr-modal"><div class="modal-box">
+    <div class="mhdr"><h3>↩️ Sales Return</h3><button class="btn-d btn-sm" onclick="closeM('sr-modal')">✕</button></div>
+    <input type="hidden" id="sr-id">
+    <div style="display:flex;gap:6px"><input type="text" id="sr-inv" placeholder="Invoice No (Optional)"><button class="btn-k" style="height:34px" onclick="findSR()">Find</button></div>
+    <select id="sr-med"></select>
+    <div class="g2"><input type="number" id="sr-qty" placeholder="Return Qty *"><input type="number" step="0.01" id="sr-amt" placeholder="Amount ৳ *"></div>
+    <div class="g3"><select id="sr-mode"><option value="CashRefund">Cash Refund</option><option value="AdjustDue">Adjust Due</option></select><select id="sr-acc"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select><input type="date" id="sr-date"></div>
+    <button style="width:100%" onclick="saveSR()">Save Sales Return</button>
+  </div></div>
+
+  <div class="modal-bg" id="pr-modal"><div class="modal-box">
+    <div class="mhdr"><h3>↪️ Purchase Return</h3><button class="btn-d btn-sm" onclick="closeM('pr-modal')">✕</button></div>
+    <input type="hidden" id="pr-id">
+    <select id="pr-sup"></select><select id="pr-med"></select>
+    <div class="g2"><input type="number" id="pr-qty" placeholder="Return Qty *"><input type="number" step="0.01" id="pr-amt" placeholder="Amount ৳ *"></div>
+    <div class="g3"><select id="pr-mode"><option value="AdjustDue">Adjust Due</option><option value="CashRefund">Cash Refund</option></select><select id="pr-acc"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select><input type="date" id="pr-date"></div>
+    <button style="width:100%" onclick="savePR()">Save Purchase Return</button>
+  </div></div>
+
+  <div class="modal-bg" id="rc-modal"><div class="modal-box">
+    <div class="mhdr"><h3>🧾 Customer Receipt</h3><button class="btn-d btn-sm" onclick="closeM('rc-modal')">✕</button></div>
+    <input type="hidden" id="rc-id">
+    <input type="text" id="rc-q" placeholder="Search Client (Name/Mobile/ID)..." oninput="filterRcSelect()">
+    <select id="rc-c" onchange="updRcPrev()"></select>
+    <p style="font-size:12px;margin-bottom:8px">Current Due: <b id="rc-prev" style="color:var(--d)">৳ 0</b></p>
+    <div class="g2"><input type="number" step="0.01" id="rc-amt" placeholder="Received Amount ৳ *"><select id="rc-acc"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select></div>
+    <div class="g2"><input type="date" id="rc-date"><input type="text" id="rc-note" placeholder="Note"></div>
+    <button style="width:100%" onclick="saveRc()">Save &amp; Print Receipt</button>
+  </div></div>
+
+  <div class="modal-bg" id="sp-modal"><div class="modal-box">
+    <div class="mhdr"><h3>💸 Supplier Payment</h3><button class="btn-d btn-sm" onclick="closeM('sp-modal')">✕</button></div>
+    <input type="hidden" id="sp-id">
+    <select id="sp-s" onchange="updSpPrev()"></select>
+    <p style="font-size:12px;margin-bottom:8px">Payable Due: <b id="sp-prev" style="color:var(--d)">৳ 0</b></p>
+    <div class="g2"><input type="number" step="0.01" id="sp-amt" placeholder="Paid Amount ৳ *"><select id="sp-acc"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select></div>
+    <div class="g2"><input type="date" id="sp-date"><input type="text" id="sp-note" placeholder="Note"></div>
+    <button style="width:100%" onclick="saveSp()">Save Payment</button>
+  </div></div>
+
+  <div class="modal-bg" id="tx-modal"><div class="modal-box">
+    <div class="mhdr"><h3>💸 Expense / Extra Income</h3><button class="btn-d btn-sm" onclick="closeM('tx-modal')">✕</button></div>
+    <input type="hidden" id="tx-id">
+    <select id="tx-col"><option value="expenses">Expense (-)</option><option value="incomes">Extra Income (+)</option></select>
+    <input type="text" id="tx-title" placeholder="Title / Description *">
+    <div class="g3"><input type="number" step="0.01" id="tx-amt" placeholder="Amount ৳ *"><select id="tx-acc"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select><input type="date" id="tx-date"></div>
+    <button style="width:100%" onclick="saveTx()">Save Entry</button>
+  </div></div>
+
+  <div class="modal-bg" id="tr-modal"><div class="modal-box">
+    <div class="mhdr"><h3>🔁 Account Transfer</h3><button class="btn-d btn-sm" onclick="closeM('tr-modal')">✕</button></div>
+    <input type="hidden" id="tr-id">
+    <div class="g2"><select id="tr-from"><option>bKash</option><option>Cash</option><option>Nagad</option><option>Bank</option></select><select id="tr-to"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select></div>
+    <div class="g2"><input type="number" step="0.01" id="tr-amt" placeholder="Amount ৳ *"><input type="date" id="tr-date"></div>
+    <input type="text" id="tr-note" placeholder="Note">
+    <button style="width:100%" onclick="saveTr()">Save Transfer</button>
+  </div></div>
+
+  <div class="modal-bg" id="pl-modal"><div class="modal-box">
+    <div class="mhdr"><h3>👤 Owner Cash In / Personal Withdraw</h3><button class="btn-d btn-sm" onclick="closeM('pl-modal')">✕</button></div>
+    <input type="hidden" id="pl-id">
+    <select id="pl-m-type"><option value="in">Owner Cash In (+)</option><option value="out">Personal Withdraw (-)</option></select>
+    <input type="text" id="pl-m-title" placeholder="Title *">
+    <div class="g3"><input type="number" step="0.01" id="pl-m-amt" placeholder="Amount ৳ *"><select id="pl-m-acc"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bank</option></select><input type="date" id="pl-m-date"></div>
+    <input type="text" id="pl-m-note" placeholder="Note">
+    <button style="width:100%;background:#7c3aed" onclick="savePl()">Save Owner Entry</button>
+  </div></div>
+
+  <div class="modal-bg" id="med-modal"><div class="modal-box">
+    <div class="mhdr"><h3>💊 Medicine</h3><button class="btn-d btn-sm" onclick="closeM('med-modal')">✕</button></div>
+    <input type="hidden" id="m-id">
+    <div class="g2"><input type="text" id="m-code" readonly placeholder="Auto ID"><input type="text" id="m-bar" placeholder="Barcode"></div>
+    <div class="g3"><input type="text" id="m-name" placeholder="Item Name *"><input type="text" id="m-brand" placeholder="Brand"><input type="text" id="m-gen" placeholder="Generic"></div>
+    <div class="g2"><input type="text" id="m-bat" placeholder="Batch"><input type="date" id="m-exp"></div>
+    <div class="g4"><input type="number" step="0.01" id="m-buy" placeholder="Buy ৳"><input type="number" step="0.01" id="m-sell" placeholder="Sell ৳ *"><input type="number" id="m-box" value="10" placeholder="Box"><input type="number" id="m-stk" placeholder="Stock *"></div>
+    <button style="width:100%" onclick="saveMed()">Save Medicine</button>
+  </div></div>
+
+  <div class="modal-bg" id="cust-modal"><div class="modal-box">
+    <div class="mhdr"><h3>👤 Client</h3><button class="btn-d btn-sm" onclick="closeM('cust-modal')">✕</button></div>
+    <input type="hidden" id="c-id">
+    <div class="g2"><input type="text" id="c-code" readonly><input type="text" id="c-name" placeholder="Name *"></div>
+    <div class="g2"><input type="text" id="c-phone" placeholder="Mobile"><input type="number" step="0.01" id="c-due" value="0" placeholder="Due ৳"></div>
+    <input type="text" id="c-addr" placeholder="Address">
+    <button style="width:100%" onclick="saveCust()">Save Client</button>
+  </div></div>
+
+  <div class="modal-bg" id="sup-modal"><div class="modal-box">
+    <div class="mhdr"><h3>🏭 Supplier</h3><button class="btn-d btn-sm" onclick="closeM('sup-modal')">✕</button></div>
+    <input type="hidden" id="s-id">
+    <div class="g2"><input type="text" id="s-code" readonly><input type="text" id="s-name" placeholder="Name *"></div>
+    <div class="g2"><input type="text" id="s-comp" placeholder="Company"><input type="text" id="s-phone" placeholder="Mobile"></div>
+    <input type="number" step="0.01" id="s-due" value="0" placeholder="Due ৳">
+    <button style="width:100%" onclick="saveSup()">Save Supplier</button>
+  </div></div>
+
+  <div class="modal-bg" id="perm-modal"><div class="modal-box" style="width:560px">
+    <div class="mhdr"><h3>🔑 User Access Options</h3><button class="btn-d btn-sm" onclick="closeM('perm-modal')">✕</button></div>
+    <input type="hidden" id="pmu-id">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px">
+      <b id="pmu-title" style="color:var(--p)">User</b>
+      <select id="pmu-role" style="width:140px;margin:0"><option value="Salesman">Salesman</option><option value="Admin">Admin</option></select>
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:8px">
+      <button type="button" class="btn-sm btn-k" onclick="setPermCheckboxes('pmu-grid','all')">Select All</button>
+      <button type="button" class="btn-sm btn-w" onclick="setPermCheckboxes('pmu-grid','salesman')">Salesman Default</button>
+      <button type="button" class="btn-sm btn-d" onclick="setPermCheckboxes('pmu-grid','none')">Clear</button>
+    </div>
+    <div class="perm-grid" id="pmu-grid" style="max-height:260px"></div>
+    <button style="width:100%" onclick="saveUserPerms()">💾 Save Access Options</button>
+  </div></div>
+
+  <!-- MOBILE IN-APP PRINT PREVIEW MODAL -->
+  <div class="modal-bg" id="mobile-print-modal">
+    <div class="modal-box modal-lg" style="width:820px">
+      <div class="mp-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#0f172a;color:#fff;padding:10px;border-radius:8px;margin-bottom:12px">
+        <b id="mp-title">Print Preview</b>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <select id="mp-fmt" onchange="applyMobilePrintFmt(this.value)" style="width:auto;margin:0;padding:5px 8px;font-size:12px">
+            <option value="A4">A4 (Full Page)</option>
+            <option value="A5">A5 (Half Page)</option>
+            <option value="POS80">POS Thermal (80mm)</option>
+            <option value="POS58">POS Thermal (58mm)</option>
+          </select>
+          <button type="button" onclick="window.print()">🖨️ Print / PDF</button>
+          <button type="button" class="btn-d btn-sm" onclick="$('mobile-print-modal').style.display='none'">✕ Close</button>
+        </div>
+      </div>
+      <div id="mp-body" style="margin:0 auto"></div>
+    </div>
+  </div>
+
+  <div id="minimized-dock"></div>
+
+  <script>window.module = { exports: {} };</script>
+  <script src="bd_medicines.js"></script>
+  <script>window.BD_MEDICINES = (window.module && window.module.exports && window.module.exports.BD_MEDICINES) || [];</script>
+  <script src="mobile_api.js"></script>
+  <script src="app.js"></script>
+  <script>
+    function toggleSidebar(force) {
+      var sb = document.getElementById('sidebar'), bd = document.getElementById('mob-backdrop');
+      if (!sb) return;
+      var open = typeof force === 'boolean' ? force : !sb.classList.contains('open');
+      sb.classList.toggle('open', open);
+      if (bd) bd.classList.toggle('show', open);
+    }
+    var _origTab = window.tab;
+    window.tab = function (id, btn) {
+      _origTab(id, btn);
+      if (window.innerWidth <= 900) toggleSidebar(false);
+    };
+    var _origRShop = window.rShopInfo;
+    window.rShopInfo = function () {
+      _origRShop();
+      var t = document.getElementById('shop-title'), m = document.getElementById('m-top-title');
+      if (t && m) m.innerText = t.innerText;
+    };
+    function quickDemoLogin() {
+      document.getElementById('login-user').value = 'admin';
+      document.getElementById('login-pass').value = '1234';
+      loginApp();
+    }
+    window.applyMobilePrintFmt = function (f) {
+      var css = '';
+      if (f === 'A4') {
+        css = '@page{size:A4;margin:10mm} #mp-body{max-width:210mm;font-size:13px} #mp-body .pos-hide{display:table-cell} #mp-body .pos-only-sub{display:none}';
+      } else if (f === 'A5') {
+        css = '@page{size:A5;margin:7mm} #mp-body{max-width:148mm;font-size:11.5px} #mp-body th,#mp-body td{padding:4px;font-size:11px} #mp-body .pos-hide{display:table-cell} #mp-body .pos-only-sub{display:none}';
+      } else if (f === 'POS80') {
+        css = '@page{size:80mm auto;margin:2mm} #mp-body{width:76mm;max-width:76mm;font-size:11px;border:1px dashed #cbd5e1;padding:8px} #mp-body h2{font-size:15px!important} #mp-body th,#mp-body td{padding:3px 2px;font-size:10.5px;border:none;border-bottom:1px dashed #94a3b8} #mp-body th{background:transparent;border-top:1px dashed #0f172a;border-bottom:1px dashed #0f172a} #mp-body .pos-hide{display:none!important} #mp-body .pos-only-sub{display:inline!important}';
+      } else if (f === 'POS58') {
+        css = '@page{size:58mm auto;margin:1.5mm} #mp-body{width:54mm;max-width:54mm;font-size:9.5px;border:1px dashed #cbd5e1;padding:5px} #mp-body h2{font-size:13px!important} #mp-body th,#mp-body td{padding:2px 1px;font-size:9px;border:none;border-bottom:1px dashed #94a3b8} #mp-body th{background:transparent;border-top:1px dashed #0f172a;border-bottom:1px dashed #0f172a} #mp-body .pos-hide{display:none!important} #mp-body .pos-only-sub{display:inline!important}';
+      }
+      document.getElementById('mp-fmt-style').textContent = css;
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    }
+  </script>
+</body>
+</html>
